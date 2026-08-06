@@ -3,9 +3,231 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AnunciaAI</title>
+    <title>AnunciaAI - otimizador de anuncios  </title>
 </head>
 <body>
-    
+    <header>
+        <h1>AnunciaAI - Otimizador de Anúncios</h1>
+        <p>Informe os dados do produto e receba o anuncio otimzado + cáuculo financeiro</p>
+    </header>
+    <main>
+        <section class="card" id = "formulario">
+            <h2>1 .Formulário de Dados do Produto</h2>
+            <div classs = "grid">
+
+                <div><label>Nome do produto *</label><input id="nome" placeholder="Ex.: Camiseta"></div>
+                <div><label>Marca</label><input id="marca" placeholder="Ex.: Nike"></div>
+                <div><label>Modelo</label><input id="modelo" placeholder="Ex.: Dry Fit"></div>
+                <div><label>Cor</label><input id="cor" placeholder="Ex.: Preta"></div>
+                <div><label>Tamanho</label><input id="tamanho" placeholder="Ex.: G"></div>
+                <div>
+                    <label>Condição</label>
+                    <select id="condicao">
+                        <option value="novo">Novo</option>
+                        <option value="usado">Usado</option>
+                        <option value="Semi-novo">Semi-novo</option>
+                    </select>
+                </div>
+                 <div><label>Quantidade</label><input id="quantidade" type="number" value="1"></div>
+                <div><label>Palavra-chave extra</label><input id="keyword" placeholder="Ex.: treino"></div>
+            </div>
+             <div style="margin-top:14px">
+                <label>Características (uma por linha)</label>
+                <textarea id="caracteristicas" placeholder="Algodão 100%&#10;Estampa em alta durabilidade&#10;Corte confortável"></textarea>
+            </div>
+            <div style="margin-top:14px"><label>Garantia</label><input id="garantia" value="Garantia do fabricante"></div>
+        </section>
+         <section class="card" id="financeiro">
+            <h2>2. Dados financeiros</h2>
+            <div class="grid">
+                <div><label>Custo do produto (R$)</label><input id="custo" type="number" step="0.01" value="40"></div>
+                <div><label>Comissão do marketplace (%)</label><input id="comissao" type="number" step="0.01" value="13"></div>
+                <div><label>Taxa fixa (R$)</label><input id="taxa_fixa" type="number" step="0.01" value="5"></div>
+                <div><label>Frete (R$)</label><input id="frete" type="number" step="0.01" value="10"></div>
+                <div><label>Margem desejada (%)</label><input id="margem" type="number" step="0.01" value="30"></div>
+            </div>
+        </section>
+
+        <div class="linha-acoes">
+            <button class="botao" id="btn-gerar">Gerar anúncio otimizado</button>
+        </div>
+        <div class="aviso" id="aviso"></div>
+        <section class="card" id="resultado" hidden>
+            <h2>3. Resultado</h2>
+            <h3 style="font-size:13px;color:#94a3b8;margin-bottom:8px">Títulos otimizados (clique para usar)</h3>
+            <ul class="titulos" id="lista-titulos"></ul>
+
+            <h3 style="font-size:13px;color:#94a3b8;margin:18px 0 8px">Palavras-chave</h3>
+            <div class="chips" id="chips"></div>
+
+            <h3 style="font-size:13px;color:#94a3b8;margin:18px 0 8px">Descrição profissional</h3>
+            <div class="descricao" id="descricao"></div>
+
+            <h3 style="font-size:13px;color:#94a3b8;margin:18px 0 8px">Resumo financeiro</h3>
+            <div class="financas" id="financas"></div>
+
+            <button class="botao" id="btn-salvar">Salvar no histórico</button>
+        </section>
+        <section class="card" id="historico">
+            <div class="linha-acoes">
+                <h2>4. Histórico de anúncios</h2>
+                <button class="botao secundario" id="btn-recarregar">Recarregar</button>
+            </div>
+            <div id="conteudo-historico"></div>
+        </section>
+    </main>
+    <script>
+        const API = "http://127.0.0.1:5000";
+        let dadosAtuais = null;
+        function lerDados() {
+            const caracteristicas = document.getElementById("caracteristicas").value
+                .split("\n").map(s => s.trim()).filter(Boolean);
+            return {
+                nome: document.getElementById("nome").value.trim(),
+                marca: document.getElementById("marca").value.trim(),
+                modelo: document.getElementById("modelo").value.trim(),
+                cor: document.getElementById("cor").value.trim(),
+                tamanho: document.getElementById("tamanho").value.trim(),
+                condicao: document.getElementById("condicao").value,
+                quantidade: document.getElementById("quantidade").value,
+                keyword: document.getElementById("keyword").value.trim(),
+                caracteristicas: caracteristicas,
+                garantia: document.getElementById("garantia").value.trim(),
+                custo: parseFloat(document.getElementById("custo").value) || 0,
+                comissao: parseFloat(document.getElementById("comissao").value) || 0,
+                taxa_fixa: parseFloat(document.getElementById("taxa_fixa").value) || 0,
+                frete: parseFloat(document.getElementById("frete").value) || 0,
+                margem: parseFloat(document.getElementById("margem").value) || 0
+            };
+        }
+        function mostrarAviso(msg) {
+            const aviso = document.getElementById("aviso");
+            aviso.style.display = msg ? "block" : "none";
+            aviso.textContent = msg;
+        }
+        async function post(caminho, corpo) {
+            const resposta = await fetch(API + caminho, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(corpo)
+            });
+            if (!resposta.ok) {
+                const erro = await resposta.json().catch(() => ({}));
+                throw new Error(erro.erro || "Erro na requisição");
+            }
+            return resposta.json();
+        }
+        async function gerarAnuncio() {
+            mostrarAviso("");
+            const d = lerDados();
+            if (!d.nome) { mostrarAviso("Informe o nome do produto."); return; }
+            try {
+                const t = await post("/api/gerar-titulo", d);
+                dadosAtuais = { ...d, titulo: t.titulos[0] };
+                await carregarDetalhes(dadosAtuais.titulo);
+                renderTitulos(t.titulos);
+                renderFinanceiro();
+                document.getElementById("resultado").hidden = false;
+            } catch (e) { mostrarAviso(e.message); }
+        }
+        async function carregarDetalhes(titulo) {
+            const d = lerDados();
+            const [k, desc] = await Promise.all([
+                post("/api/keywords", { titulo: titulo, extras: d.keyword ? [d.keyword] : [] }),
+                post("/api/descricao", { titulo: titulo, marca: d.marca, caracteristicas: d.caracteristicas, condicao: d.condicao, garantia: d.garantia })
+            ]);
+            dadosAtuais.keywords = k.keywords;
+            dadosAtuais.descricao = desc.descricao;
+            renderChips(k.keywords);
+            document.getElementById("descricao").textContent = desc.descricao;
+        }
+        function renderTitulos(titulos) {
+            const lista = document.getElementById("lista-titulos");
+            lista.innerHTML = "";
+            titulos.forEach(t => {
+                const li = document.createElement("li");
+                const span = document.createElement("span");
+                span.textContent = t;
+                const btn = document.createElement("button");
+                btn.textContent = "Usar";
+                btn.onclick = async () => {
+                    dadosAtuais.titulo = t;
+                    document.querySelectorAll(".titulos li").forEach(x => x.classList.remove("selecionado"));
+                    li.classList.add("selecionado");
+                    await carregarDetalhes(t);
+                };
+                li.appendChild(span);
+                li.appendChild(btn);
+                lista.appendChild(li);
+            });
+        }
+        function renderChips(keywords) {
+            const div = document.getElementById("chips");
+            div.innerHTML = "";
+            keywords.forEach(k => {
+                const chip = document.createElement("span");
+                chip.className = "chip";
+                chip.textContent = k;
+                div.appendChild(chip);
+            });
+        }
+        async function renderFinanceiro() {
+            const d = lerDados();
+            const p = await post("/api/preco", {
+                custo: d.custo, comissao: d.comissao,
+                taxa_fixa: d.taxa_fixa, frete: d.frete, margem: d.margem
+            });
+            dadosAtuais.preco_venda = p.preco_venda;
+            dadosAtuais.lucro_liquido = p.lucro_liquido;
+            document.getElementById("financas").innerHTML = [
+                { r: "Preço de venda", v: "R$ " + p.preco_venda.toFixed(2), destaque: true },
+                { r: "Custo", v: "R$ " + d.custo.toFixed(2) },
+                { r: "Comissão", v: d.comissao + "%" },
+                { r: "Taxa fixa", v: "R$ " + d.taxa_fixa.toFixed(2) },
+                { r: "Frete", v: "R$ " + d.frete.toFixed(2) },
+                { r: "Lucro líquido", v: "R$ " + p.lucro_liquido.toFixed(2), destaque: true }
+            ].map(f => `
+                <div class="fin ${f.destaque ? "destaque" : ""}">
+                    <div class="valor">${f.v}</div>
+                    <div class="rotulo">${f.r}</div>
+                </div>`).join("");
+        }
+        async function salvarAnuncio() {
+            if (!dadosAtuais) { mostrarAviso("Gere o anúncio primeiro."); return; }
+            try {
+                await post("/api/anuncio", dadosAtuais);
+                mostrarAviso("");
+                await carregarHistorico();
+            } catch (e) { mostrarAviso(e.message); }
+        }
+        async function carregarHistorico() {
+            const div = document.getElementById("conteudo-historico");
+            const resposta = await fetch(API + "/api/anuncios");
+            const itens = await resposta.json();
+            if (itens.length === 0) {
+                div.innerHTML = '<div class="vazio">Nenhum anúncio salvo ainda.</div>';
+                return;
+            }
+            const linhas = itens.map(a => `
+                <tr>
+                    <td>${a.id}</td>
+                    <td>${a.titulo}</td>
+                    <td>R$ ${parseFloat(a.preco_venda).toFixed(2)}</td>
+                    <td style="color:#4ade80">R$ ${parseFloat(a.lucro_liquido).toFixed(2)}</td>
+                    <td>${a.criado_em}</td>
+                </tr>`).join("");
+            div.innerHTML = `
+                <table class="tabela">
+                    <thead><tr><th>#</th><th>Título</th><th>Preço</th><th>Lucro</th><th>Criado em</th></tr></thead>
+                    <tbody>${linhas}</tbody>
+                </table>`;
+        }
+        document.getElementById("btn-gerar").onclick = gerarAnuncio;
+        document.getElementById("btn-salvar").onclick = salvarAnuncio;
+        document.getElementById("btn-recarregar").onclick = carregarHistorico;
+
+        carregarHistorico();
+    </script>
+</main>
 </body>
 </html>
